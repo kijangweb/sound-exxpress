@@ -1,0 +1,193 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<title>Cermin Suara</title>
+<meta name="claude:search" content="Penganalisis ekspresi suara. Rekam atau buka file audio/video untuk melihat pitch, spektrum, kekencangan, tempo, intonasi, dan perkiraan ekspresi.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* satu kolom: layar gelap, kartu ekspresi, garis waktu, angka */
+:root{--bg:#e9e7e1;--card:#f7f5f0;--fg:#22241f;--mute:#6b6e66;--line:#d8d5cc;--accent:#1f6b53;--soft:#cfe9dd;--screen:#17201d;--glow:#7fe0bd;--screenfg:#eef5f1}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111413;--card:#1b201e;--fg:#ecefe9;--mute:#9aa29c;--line:#303734;--accent:#6fd3ae;--soft:#1f3b31;--screen:#0a0f0d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111413;--card:#1b201e;--fg:#ecefe9;--mute:#9aa29c;--line:#303734;--accent:#6fd3ae;--soft:#1f3b31;--screen:#0a0f0d;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+h1{font-size:20px;margin:0}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+button,.btn{font:600 14px system-ui,sans-serif;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;flex:1 1 140px;text-align:center}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--card)}
+button:focus-visible,.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+#msg{margin:0;color:var(--mute);min-height:1.4em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.screen{background:var(--screen);color:var(--screenfg);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+video,audio{width:100%;max-height:45vh;border-radius:8px}
+.meters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px}
+.lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.big{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.big small{font-size:12px;font-weight:400;margin-left:3px}
+#spec{width:100%;height:90px;display:block}
+.hz{display:flex;justify-content:space-between;font-size:11px;opacity:.7}
+.mood{display:flex;gap:14px;align-items:center}
+.mood svg{flex:none;width:68px;height:68px;fill:none;stroke:var(--fg);stroke-width:4;stroke-linecap:round}
+.mood h2{margin:0;font-size:24px;line-height:1.2}
+.mood p{margin:4px 0 0;color:var(--mute)}
+#tl{width:100%;height:120px;display:block;cursor:pointer}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:560px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.stats b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.stats span,.note{color:var(--mute);font-size:12px}
+.note{margin:0}
+</style>
+<main>
+<h1>Cermin Suara</h1>
+<div class="btns">
+<button class="main" id="live">Dengar langsung</button>
+<label class="btn">Rekam dengan HP<input type="file" id="rec" accept="audio/*" capture></label>
+<label class="btn">Buka rekaman<input type="file" id="file" accept="audio/*,video/*"></label>
+<button id="demo">Coba contoh</button>
+</div>
+<p id="msg" role="status">Pilih sumber suara untuk mulai.</p>
+<div class="screen">
+<div id="player"></div>
+<div class="meters">
+<div><div class="lbl">Pitch</div><div class="big"><span id="pitch">–</span><small>Hz</small></div><div class="lbl">Volume</div><div class="big"><span id="db">–</span><small>dBFS</small></div></div>
+<div><div class="lbl">Spektrum</div><canvas id="spec"></canvas><div class="hz"><span>100 Hz</span><span>1 kHz</span><span>7,4 kHz</span></div></div>
+</div>
+</div>
+<div class="card mood">
+<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="36"/><path id="bl"/><path id="br"/><path d="M28 36v1M52 36v1" stroke-width="7"/><path id="mouth"/></svg>
+<div><h2 id="mood">Menunggu suara</h2><p id="why">Ekspresi yang terdengar akan muncul di sini.</p></div>
+</div>
+<div class="card"><canvas id="tl"></canvas><span class="note">Batang = volume, garis = pitch. Pada rekaman, ketuk grafik untuk lompat.</span></div>
+<div class="card stats">
+<div><span>Intonasi</span><b id="infl">–</b></div>
+<div><span>Tempo (suku kata/dtk)</span><b id="pace">–</b></div>
+<div><span>Variasi nada</span><b id="vary">–</b></div>
+<div><span>Nada dasar suara</span><b id="base">–</b></div>
+</div>
+<p class="note">Ekspresi adalah perkiraan dari nada, volume, dan tempo dibanding suara dasar pembicara. Alat ini tidak memahami kata-kata dan bisa keliru, apalagi jika ada musik atau bising. Suara diproses di perangkat Anda dan tidak diunggah.</p>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), HOP=0.05, RATE=16000, N=1024;
+const bands=Array.from({length:36},(_,i)=>100*Math.pow(74,i/35));
+let frames=[],mode='idle',ctx,stream,timer,media,pcm,url,job=0,view=0;
+
+// Turunkan sample rate ke sekitar 16 kHz dengan rata-rata
+function down(x,sr){const r=sr/RATE,n=Math.floor(x.length/r),o=new Float32Array(n);for(let i=0;i<n;i++){const a=Math.floor(i*r),b=Math.max(a+1,Math.floor((i+1)*r));let s=0;for(let j=a;j<b;j++)s+=x[j];o[i]=s/(b-a)}return o}
+// Pitch dengan metode YIN, 70-500 Hz
+function yin(x){const max=228,min=32,W=N-max,d=new Float32Array(max+1);let sum=0,best=0;d[0]=1;
+for(let t=1;t<=max;t++){let v=0;for(let i=0;i<W;i++){const e=x[i]-x[i+t];v+=e*e}sum+=v;d[t]=sum?v*t/sum:1}
+for(let t=min;t<max;t++)if(d[t]<0.15){while(t+1<max&&d[t+1]<d[t])t++;best=t;break}
+if(!best)return 0;const a=d[best-1],b=d[best],c=d[best+1],q=a-2*b+c;return RATE/(best+(q?(a-c)/(2*q):0))}
+function analyse(x){let e=0;for(let i=0;i<x.length;i++)e+=x[i]*x[i];const db=Math.max(-90,10*Math.log10(e/x.length+1e-12));return{db,f:db>-48?yin(x):0}}
+function spectrum(x){return bands.map(f=>{const w=2*Math.PI*f/RATE,k=2*Math.cos(w);let a=0,b=0;for(let i=0;i<x.length;i++){const h=.5-.5*Math.cos(2*Math.PI*i/(x.length-1)),s=x[i]*h+k*a-b;b=a;a=s}const p=a*a+b*b-k*a*b;return Math.max(0,Math.min(1,(10*Math.log10(p/(N*N/16)+1e-12)+75)/65))})}
+
+const med=a=>{if(!a.length)return 0;const s=[...a].sort((p,q)=>p-q);return s[s.length>>1]};
+const st=(a,b)=>12*Math.log2(a/b);
+function syllables(w){let n=0,last=-9;for(let i=2;i<w.length-2;i++){const v=w[i];if(v.f&&v.db>=w[i-1].db&&v.db>w[i+1].db&&v.db-Math.min(w[i-2].db,w[i+2].db)>1.5&&i-last>2){n++;last=i}}return n}
+
+const FACE={idle:['M22 27h12','M46 27h12','M30 55h20'],calm:['M22 27q6-3 12 0','M46 27q6-3 12 0','M28 53q12 8 24 0'],
+happy:['M22 25q6-7 12 0','M46 25q6-7 12 0','M26 50q14 18 28 0z'],ask:['M22 24q6-8 12-2','M46 28h12','M34 56q6-6 12 0q-6 6-12 0'],
+tense:['M22 23l12 7','M58 23l-12 7','M28 57q12-8 24 0'],sad:['M22 29l12-6','M58 29l-12-6','M28 59q12-10 24 0'],
+flat:['M22 28h12','M46 28h12','M28 55h24'],firm:['M22 27l12 2','M58 27l-12 2','M28 53h24']};
+
+// Aturan ekspresi, dibandingkan dengan suara dasar pembicara
+function judge(w,all){
+const voiced=w.filter(v=>v.f), loud=w.filter(v=>v.db>-48);
+const F=all.filter(v=>v.f), base=med(F.map(v=>v.f)), bdb=med(F.map(v=>v.db));
+const out={base,infl:'–',pace:'–',vary:'–'};
+if(loud.length<4)return{...out,key:'idle',name:'Hening',why:'Belum ada suara yang jelas. Bicaralah lebih dekat ke mikrofon.'};
+if(voiced.length<5||F.length<15)return{...out,key:'idle',name:'Mendengarkan…',why:'Sedang mengenali nada dasar suara ini.'};
+const s=voiced.map(v=>st(v.f,base)), mean=s.reduce((a,b)=>a+b,0)/s.length;
+const sd=Math.sqrt(s.reduce((a,b)=>a+(b-mean)**2,0)/s.length);
+const tail=s.slice(-14), k=Math.max(1,tail.length>>2);
+const slope=med(tail.slice(-k))-med(tail.slice(0,k));
+const vol=med(voiced.map(v=>v.db))-bdb, rate=syllables(w)/(w.length*HOP);
+out.infl=slope>2?'Naik ↗':slope<-2?'Turun ↘':'Datar →';
+out.pace=rate.toFixed(1);out.vary=sd<1.5?'Rendah':sd<3.5?'Sedang':'Tinggi';
+const m=(key,name,why)=>({...out,key,name,why});
+if(vol>5&&(mean>2||rate>4.5)&&sd<3)return m('tense','Tegang atau kesal','Suara mengeras dan tinggi atau cepat, dengan nada yang tidak banyak berayun.');
+if((mean>1.5||vol>3)&&sd>=2.5)return m('happy','Antusias','Nada berayun lebar dan lebih tinggi atau lebih kencang dari biasanya.');
+if(slope>3)return m('ask','Bertanya atau terkejut','Nada naik jelas di ujung ucapan.');
+if(mean<-1&&vol<-2)return m('sad','Lesu atau sedih','Suara lebih rendah dan lebih pelan dari biasanya.');
+if(sd<1.3)return m('flat','Datar','Nada hampir tidak berubah, terdengar seperti membaca.');
+if(vol>2&&slope<-2)return m('firm','Tegas','Suara mantap dan nada turun di akhir.');
+return m('calm','Santai','Nada, volume, dan tempo dekat dengan suara dasar.')}
+
+function fit(c){const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function draw(idx,samples){view=idx;
+const cur=frames[idx], w=frames.slice(Math.max(0,idx-59),idx+1);
+const j=judge(w,mode==='live'?frames.slice(0,idx+1):frames);
+$('pitch').textContent=cur&&cur.f?Math.round(cur.f):'–';
+$('db').textContent=cur?Math.round(cur.db):'–';
+$('mood').textContent=j.name;$('why').textContent=j.why;
+const p=FACE[j.key];$('bl').setAttribute('d',p[0]);$('br').setAttribute('d',p[1]);$('mouth').setAttribute('d',p[2]);
+$('infl').textContent=j.infl;$('pace').textContent=j.pace;$('vary').textContent=j.vary;
+$('base').textContent=j.base?Math.round(j.base)+' Hz':'–';
+let[g,W,H]=fit($('spec'));const sp=samples&&samples.length?spectrum(samples):bands.map(()=>0);
+g.fillStyle=css('--glow');sp.forEach((v,i)=>{const h=Math.max(2,v*H),lo=Math.log(bands[i]/100)/Math.log(74);g.fillRect(lo*(W-W/36),H-h,W/36-2,h)});
+[g,W,H]=fit($('tl'));
+const span=mode==='live'?240:Math.max(frames.length,1), start=mode==='live'?Math.max(0,frames.length-span):0;
+const cols=Math.min(span,Math.floor(W/3)), per=span/cols, bw=W/cols;
+g.fillStyle=css('--soft');
+for(let c=0;c<cols;c++){const part=frames.slice(start+Math.floor(c*per),start+Math.floor((c+1)*per)+1);if(!part.length)continue;
+const a=Math.max(0,Math.min(1,(Math.max(...part.map(v=>v.db))+60)/55)),h=Math.max(2,a*H);g.fillRect(c*bw,(H-h)/2,Math.max(1,bw-1),h)}
+g.strokeStyle=css('--accent');g.lineWidth=2;g.beginPath();let pen=false;
+for(let c=0;c<cols;c++){const f=med(frames.slice(start+Math.floor(c*per),start+Math.floor((c+1)*per)+1).filter(v=>v.f).map(v=>v.f));
+if(!f){pen=false;continue}const x=c*bw+bw/2,y=H-Math.max(0,Math.min(1,Math.log(f/70)/Math.log(500/70)))*H;pen?g.lineTo(x,y):g.moveTo(x,y);pen=true}
+g.stroke();
+if(mode==='file'){g.fillStyle=css('--fg');g.fillRect(idx/span*W,0,2,H)}}
+
+function stop(){job++;clearInterval(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(media)media.pause();media=null;pcm=null;$('player').replaceChildren();if(url)URL.revokeObjectURL(url);url=null;frames=[];mode='idle';$('live').textContent='Dengar langsung'}
+function audioCtx(){ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();return ctx}
+
+$('live').onclick=async()=>{
+if(mode==='live'){clearInterval(timer);stream.getTracks().forEach(t=>t.stop());stream=null;mode='stopped';$('live').textContent='Dengar langsung';$('msg').textContent='Berhenti. Grafik terakhir tetap ditampilkan.';return}
+stop();const my=job;const c=audioCtx();$('msg').textContent='Meminta izin mikrofon…';
+let s;try{s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+catch(e){if(my===job)$('msg').textContent='Mikrofon diblokir di sini. Pakai "Rekam dengan HP" atau "Buka rekaman". Untuk mode langsung, buka file cermin-suara.html dari alamat https dan izinkan mikrofon.';return}
+if(my!==job){s.getTracks().forEach(t=>t.stop());return}
+stream=s;const an=c.createAnalyser();an.fftSize=4096;c.createMediaStreamSource(s).connect(an);
+const buf=new Float32Array(4096),need=Math.ceil(N*c.sampleRate/RATE);
+mode='live';$('live').textContent='Berhenti';$('msg').textContent='Mendengarkan. Bicaralah seperti biasa.';
+timer=setInterval(()=>{an.getFloatTimeDomainData(buf);const x=down(buf.subarray(4096-need),c.sampleRate).subarray(0,N);frames.push(analyse(x));if(frames.length>6000)frames.shift();draw(frames.length-1,x)},HOP*1000)};
+
+async function load(samples,sr,my){
+const x=down(samples,sr),step=RATE*HOP,n=Math.max(1,Math.floor((x.length-N)/step)+1),out=[];
+for(let i=0;i<n;i++){const s=new Float32Array(N);s.set(x.subarray(i*step,i*step+N));out.push(analyse(s));
+if(i%200===199){$('msg').textContent='Menganalisis '+Math.round(i/n*100)+'%';await new Promise(r=>setTimeout(r));if(my!==job)return}}
+pcm=x;frames=out;mode='file'}
+const windowAt=i=>{const s=new Float32Array(N);s.set(pcm.subarray(i*RATE*HOP,i*RATE*HOP+N));return s};
+function show(i){if(mode!=='file')return;i=Math.max(0,Math.min(frames.length-1,i));draw(i,windowAt(i))}
+
+async function openFile(file){
+if(!file)return;stop();const my=job;const c=audioCtx();
+if(file.size>80e6){$('msg').textContent='File lebih dari 80 MB. Potong dulu atau ambil audionya saja.';return}
+$('msg').textContent='Membuka '+file.name+'…';
+let a;try{a=await c.decodeAudioData(await file.arrayBuffer())}catch(e){if(my===job)$('msg').textContent='Format ini tidak bisa dibaca browser. Coba MP3, WAV, M4A, atau MP4.';return}
+if(my!==job)return;
+await load(a.getChannelData(0),a.sampleRate,my);if(my!==job)return;
+url=URL.createObjectURL(file);media=document.createElement(file.type.startsWith('video')?'video':'audio');
+media.src=url;media.controls=true;media.playsInline=true;$('player').append(media);
+const m=media;const tick=()=>show(Math.floor(m.currentTime/HOP));
+m.onplay=()=>{clearInterval(timer);timer=setInterval(tick,HOP*1000)};m.onpause=()=>clearInterval(timer);m.onseeked=tick;
+$('msg').textContent='Siap. Tekan putar, atau ketuk grafik.';show(Math.min(frames.length-1,59))}
+for(const id of['file','rec'])$(id).onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
+
+// Contoh: nada sintetis mirip suara, dibuat di browser
+$('demo').onclick=()=>{const sr=RATE,n=sr*10,a=new Int16Array(n);let ph=0;
+for(let i=0;i<n;i++){const t=i/sr,part=t<3.5?0:t<7?1:2;const syl=Math.max(0,Math.sin(Math.PI*((t*(part===1?5:3))%1)));
+const f=part===0?170+4*Math.sin(t*3):part===1?230+70*Math.sin(t*4):150-25*((t-7)/3);
+ph+=2*Math.PI*f/sr;const amp=(part===1?.5:part===0?.2:.08)*Math.pow(syl,.7);
+a[i]=32767*amp*(Math.sin(ph)+.5*Math.sin(2*ph)+.3*Math.sin(3*ph))/1.8}
+const h=new DataView(new ArrayBuffer(44));const str=(o,s)=>[...s].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
+str(0,'RIFF');h.setUint32(4,36+n*2,true);str(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,sr,true);h.setUint32(28,sr*2,true);h.setUint16(32,2,true);h.setUint16(34,16,true);str(36,'data');h.setUint32(40,n*2,true);
+openFile(new File([h.buffer,a.buffer],'contoh.wav',{type:'audio/wav'}))};
+
+$('tl').onclick=e=>{if(mode!=='file')return;const r=$('tl').getBoundingClientRect(),i=Math.floor((e.clientX-r.left)/r.width*frames.length);media.currentTime=i*HOP;show(i)};
+addEventListener('resize',()=>{if(mode==='file')show(view)});
+draw(0);
+})();
+</script>
+</body></html>
